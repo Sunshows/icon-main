@@ -17,50 +17,24 @@ jobs:
       - name: Install rsvg-convert
         run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
 
-      - name: Download and convert SVGs to PNG
+      - name: Clone thesvg and convert all SVGs to PNG
         run: |
-          mkdir -p png tmp
+          rm -rf tmp_thesvg
+          git clone --depth 1 https://github.com/Sunshows/thesvg.git tmp_thesvg
+          mkdir -p png
 
-          # 从你 Fork 的 thesvg 仓库拉取，想加图标直接往这里加文件夹名
-          ICONS=(
-            battledotnet
-            nvidia
-            steam
-            playstation
-            xbox
-            nintendo
-            apple
-            microsoft
-            google
-            github
-            discord
-            reddit
-            telegram
-            whatsapp
-            tiktok
-            instagram
-            facebook
-            youtube
-            twitch
-            netflix
-            spotify
-            bilibili
-            paypal
-          )
+          find tmp_thesvg/public/icons -mindepth 2 -maxdepth 2 -name "default.svg" -print0 | \
+            xargs -0 -P 4 -I {} bash -c '
+              svg="{}"
+              name=$(basename "$(dirname "$svg")")
+              out="png/${name}.png"
+              if [ ! -f "$out" ]; then
+                rsvg-convert -w 256 -h 256 -a "$svg" -o "$out" 2>/dev/null || echo "SKIP: $name"
+              fi
+            '
 
-          BASE_URL="https://raw.githubusercontent.com/Sunshows/thesvg/main/public/icons"
-
-          for icon in "${ICONS[@]}"; do
-            url="${BASE_URL}/${icon}/default.svg"
-            if curl -fsSL "$url" -o "tmp/${icon}.svg"; then
-              rsvg-convert -w 256 -h 256 -a "tmp/${icon}.svg" -o "png/${icon}.png"
-              echo "OK: ${icon}"
-            else
-              echo "SKIP (not found): ${icon}"
-            fi
-          done
-
-          rm -rf tmp
+          echo "Total PNGs: $(ls -1 png/*.png 2>/dev/null | wc -l)"
+          rm -rf tmp_thesvg
 
       - name: Commit and push PNGs
         run: |
@@ -68,7 +42,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add png/
           if ! git diff --cached --quiet; then
-            git commit -m "Update PNG icons from thesvg"
+            git commit -m "Sync all PNG icons from thesvg"
             git push
           else
             echo "No changes to commit."
